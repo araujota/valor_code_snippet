@@ -1,0 +1,35 @@
+# Example configuration file for MLOps project
+# Copy this to config.yaml and update with your values
+
+project:
+  id: "your-gcp-project-id"
+  region: "us-central1"
+
+bigquery:
+  dataset_id: "ml_dataset"
+  location: "US"
+  training_table_id: "training_data"
+  recent_data_table_id: "recent_data"
+  model_metrics_table_id: "model_metrics"
+
+model:
+  name: "ml_model"
+  type: "linear_reg"  # Options: linear_reg, logistic_reg, boosted_tree_classifier, etc.
+  target_column: "target"
+
+drift_detection:
+  threshold: 0.15  # 15% drift threshold
+  lookback_days: 7
+
+performance:
+  threshold: 0.80  # 80% minimum performance
+
+storage:
+  artifacts_bucket: "your-bucket-name"
+  pipeline_root: "gs://your-bucket-name/pipeline-runs"
+
+pipeline:
+  schedule: "0 */6 * * *"  # Every 6 hours
+  timezone: "UTC"
+  enable_caching: false
+
