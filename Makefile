@@ -96,10 +96,29 @@ prepare-destroy:
 	@echo "Preparing resources for destruction..."
 	@echo "======================================================================"
 	@echo "This will:"
-	@echo "  1. Enable force_destroy on storage bucket (to allow deletion with objects)"
-	@echo "  2. Ensure deletion_protection is disabled on all tables"
+	@echo "  1. Delete all BigQuery ML models from the dataset"
+	@echo "  2. Enable force_destroy on storage bucket (to allow deletion with objects)"
+	@echo "  3. Ensure deletion_protection is disabled on all tables"
 	@echo ""
-	@echo "Applying Terraform changes to enable destruction..."
+	@echo "Step 1: Deleting BigQuery ML models..."
+	@PROJECT_ID=$$(cd terraform && terraform output -raw project_id 2>/dev/null || echo ""); \
+	DATASET_ID=$$(cd terraform && terraform output -raw bigquery_dataset_id 2>/dev/null || echo ""); \
+	if [ -n "$$PROJECT_ID" ] && [ -n "$$DATASET_ID" ]; then \
+		echo "Deleting all ML models from dataset $$PROJECT_ID:$$DATASET_ID..."; \
+		bq query --use_legacy_sql=false --format=json \
+			"SELECT model_id FROM \`$$PROJECT_ID.$$DATASET_ID.INFORMATION_SCHEMA.MODELS\`" 2>/dev/null | \
+			jq -r '.[] | .model_id' 2>/dev/null | \
+			while read model_id; do \
+				if [ -n "$$model_id" ]; then \
+					echo "  Deleting model: $$model_id"; \
+					bq rm -f -m $$PROJECT_ID:$$DATASET_ID.$$model_id 2>/dev/null || true; \
+				fi; \
+			done || echo "  ⚠ Could not list/delete models (may not have any, bq/jq not available, or already deleted)"; \
+	else \
+		echo "  ⚠ Could not get project_id or dataset_id from Terraform outputs"; \
+	fi
+	@echo ""
+	@echo "Step 2: Applying Terraform changes to enable destruction..."
 	@cd terraform && terraform apply -var="force_destroy_resources=true" -auto-approve || \
 		(echo "⚠ Warning: Some resources may not be ready for destruction. Continuing anyway..." && true)
 	@echo ""
@@ -121,10 +140,13 @@ destroy: prepare-destroy
 	@echo "Destroying resources..."
 	@cd terraform && terraform destroy -var="force_destroy_resources=true" -auto-approve || \
 		(echo "" && echo "⚠ If destruction failed, you may need to:" && \
-		 echo "  1. Manually delete objects from Cloud Storage buckets" && \
-		 echo "  2. Ensure deletion_protection is false on all BigQuery tables" && \
-		 echo "  3. Run: cd terraform && terraform apply -var='force_destroy_resources=true'" && \
-		 echo "  4. Then run: make destroy" && exit 1)
+		 echo "  1. Manually delete all BigQuery ML models:" && \
+		 echo "     bq ls -d PROJECT_ID:DATASET_ID (list models)" && \
+		 echo "     bq rm -f -m PROJECT_ID:DATASET_ID.MODEL_NAME (delete each model)" && \
+		 echo "  2. Manually delete objects from Cloud Storage buckets" && \
+		 echo "  3. Ensure deletion_protection is false on all BigQuery tables" && \
+		 echo "  4. Run: make prepare-destroy" && \
+		 echo "  5. Then run: make destroy" && exit 1)
 	@echo ""
 	@echo "✓ All resources destroyed successfully!"
 

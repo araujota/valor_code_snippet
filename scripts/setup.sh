@@ -20,29 +20,38 @@ echo "Using GCP Project: $GCP_PROJECT_ID"
 
 # Set up Terraform
 echo "Setting up Terraform..."
-cd terraform
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+cd "$PROJECT_ROOT/terraform"
 if [ ! -f terraform.tfvars ]; then
     cp terraform.tfvars.example terraform.tfvars
     echo "Please edit terraform/terraform.tfvars with your configuration"
     echo "Then run: cd terraform && terraform init && terraform plan"
 fi
 
-# Install Python dependencies for scripts
-echo "Installing Python dependencies for scripts..."
-if command -v pip3 &> /dev/null; then
-    pip3 install --user -r scripts/requirements.txt 2>/dev/null || {
-        echo "Installing scripts dependencies..."
-        pip3 install --user google-cloud-bigquery google-cloud-bigquery-storage
-    }
-    echo "Scripts dependencies installed"
+# Set up Python environment for scripts
+echo "Setting up Python environment for scripts..."
+cd "$SCRIPT_DIR"
+if [ ! -d "venv" ]; then
+    if command -v python3 -m venv &> /dev/null; then
+        echo "Creating virtual environment for scripts..."
+        python3 -m venv venv
+        source venv/bin/activate
+        pip install --upgrade pip
+        pip install -r requirements.txt
+        echo "Python environment created in scripts/venv"
+        deactivate
+    else
+        echo "Warning: python3-venv not available. Install with: apt install python3-venv"
+        echo "The run_with_venv.sh script will create the venv automatically when needed."
+    fi
 else
-    echo "Warning: pip3 not found. Please install Python dependencies manually:"
-    echo "  pip3 install --user google-cloud-bigquery google-cloud-bigquery-storage"
+    echo "Python environment already exists for scripts"
 fi
 
 # Set up Python environment for pipelines
 echo "Setting up Python environment for pipelines..."
-cd pipelines
+cd "$PROJECT_ROOT/pipelines"
 if [ ! -d "venv" ]; then
     if command -v python3 -m venv &> /dev/null; then
         python3 -m venv venv
@@ -63,8 +72,8 @@ echo "Setup complete!"
 echo ""
 echo "Next steps:"
 echo "1. Edit terraform/terraform.tfvars with your project configuration"
-echo "2. Run: cd terraform && terraform init && terraform plan && terraform apply"
-echo "3. Load your CSV data using: python scripts/load_data_to_bigquery.py ..."
-echo "4. Train initial model using: python scripts/train_initial_model.py ..."
-echo "5. Compile pipeline: cd pipelines && source venv/bin/activate && python compile_pipeline.py"
+echo "2. Run: make setup-infra  (or: cd terraform && terraform init && terraform plan && terraform apply)"
+echo "3. Load your CSV data using: make load-data SOURCE_URI=gs://bucket/file.csv"
+echo "4. Train initial model using: make train-model TARGET_COLUMN=your_target"
+echo "5. Compile pipeline: make compile-pipeline"
 
