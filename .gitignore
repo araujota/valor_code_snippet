@@ -7,6 +7,10 @@ terraform.tfvars
 *.tfvars
 !*.tfvars.example
 
+# Large binary files
+*.tar.gz
+google-cloud-cli-*.tar.gz
+
 # Python
 __pycache__/
 *.py[cod]
